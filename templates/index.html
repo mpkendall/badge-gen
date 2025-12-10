@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Badge Generator</title>
+    <style>
+        .preview-wrapper #previewOverlay > div:hover { background: rgba(25, 19, 150, 0.15); z-index: 1; }
+        .preview-wrapper #previewOverlay > div.blue-stripes { background: repeating-linear-gradient(135deg, rgba(25,19,150,0.25) 0px, rgba(25,19,150,0.25) 12px, transparent 12px, transparent 24px); z-index: 2; }
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; }
+        input, select, textarea { width: 100%; padding: 8px; margin-bottom: 10px; box-sizing: border-box; }
+        button { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px; }
+        button:hover { background-color: #45a049; }
+        .message { background-color: #dff0d8; color: #3c763d; padding: 10px; margin-bottom: 20px; border-radius: 4px; }
+        .progress { background-color: #f0f0f0; padding: 10px; margin-top: 20px; border-radius: 4px; }
+        .tabs { margin-bottom: 20px; border-bottom: 2px solid #ddd; display: flex; }
+        .tab-btn { padding: 12px 24px; border: none; background: none; cursor: pointer; font-size: 16px; color: #666; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: #4CAF50; border-bottom-color: #4CAF50; }
+        .button-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .primary-btn { background-color: #4CAF50; }
+        .danger-btn { background-color: #dc3545; }
+        .secondary-btn { background-color: #6c757d; }
+    </style>
+</head>
+<body>
+    <h1>Badge Generator</h1>
+    
+    <div id="message-container">{% if message %}<div class="message">{{ message }}</div>{% endif %}</div>
+
+    <div class="progress">Current sheet progress: <span id="progress-text">{{ position }}</span> / {{ max_positions }} members</div>
+
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="single">Single Entry</button>
+        <button class="tab-btn" data-tab="bulk">Bulk Entry</button>
+        <button class="tab-btn" data-tab="colors">Color Settings</button>
+    </div>
+
+    <div id="single-tab" class="tab-content">
+        <form id="badgeForm">
+            <div class="form-group"><label for="first_name">First Name:</label><input type="text" id="first_name" name="first_name" required></div>
+            <div class="form-group"><label for="last_name">Last Name:</label><input type="text" id="last_name" name="last_name" required></div>
+            <div class="form-group"><label for="membership_type">Membership Type:</label><select id="membership_type" name="membership_type" required>{% for type in membership_types %}<option value="{{ type }}">{{ type }}</option>{% endfor %}</select></div>
+            <div class="form-group"><label for="id">ID:</label><input type="text" id="id" name="id"></div>
+            <div class="form-group"><label for="type">Type:</label><input type="text" id="type" name="type"></div>
+            <div class="form-group"><label for="expiry">Expiry:</label><input type="text" id="expiry" name="expiry"></div>
+            <div class="form-group"><label for="term">Term:</label><input type="text" id="term" name="term"></div>
+            <div class="button-group">
+                <button type="submit" id="submitBtn" class="primary-btn">Add Member</button>
+                <button type="button" id="updateBtn" class="primary-btn" style="display: none;">Update Member</button>
+                <button type="button" id="removeBtn" class="danger-btn" style="display: none;">Remove Member</button>
+                <button type="button" id="cancelBtn" class="secondary-btn" style="display: none;">Cancel Edit</button>
+            </div>
+            <div id="currentBadge" style="display: none; margin-top: 10px; padding: 10px; background-color: #f8f9fa; border-radius: 4px;">Currently editing badge on row <span id="badgePosition"></span></div>
+        </form>
+    </div>
+
+    <div id="bulk-tab" class="tab-content" style="display: none;">
+        <div class="form-group"><label for="bulk_text">Enter member data (CSV):</label><textarea id="bulk_text" style="height: 150px;"></textarea><small>Format: first_name,last_name,membership_type,id,type,expiry,term</small></div>
+        <div class="button-group"><button type="button" id="bulkPreviewBtn" class="primary-btn">Preview</button><button type="button" id="bulkClearBtn" class="secondary-btn">Clear</button></div>
+        <div id="bulk_preview_area" style="display: none; margin-top: 15px;"><hr><h3>Preview: <span id="bulk_count">0</span> members</h3><img id="bulk_preview_img" style="max-width: 100%; border: 1px solid #ccc;"><div id="bulk_errors"></div><div class="button-group"><button type="button" id="bulkConfirmBtn" class="primary-btn">Add All</button><button type="button" id="bulkCancelBtn" class="secondary-btn">Cancel</button></div></div>
+    </div>
+
+    <div id="colors-tab" class="tab-content" style="display: none;">
+        <form id="colorForm">
+            <div id="color-settings-container">{% for type, color in colors.items() %}<div class="form-group"><label for="color-{{ type }}">{{ type }}:</label><input type="color" id="color-{{ type }}" name="{{ type }}" value="{{ color }}"></div>{% endfor %}</div>
+            <div class="button-group"><button type="button" id="saveColorsBtn" class="primary-btn">Save Colors</button></div>
+        </form>
+    </div>
+
+    <div class="button-group" style="margin-top: 20px;">
+        <form id="saveForm" action="/sheet" method="post" target="_blank" style="display: inline-block;"><input type="hidden" name="action" value="save"><button type="submit" class="primary-btn">Save Current Sheet</button></form>
+        <button type="button" id="clearSheetBtn" class="danger-btn">Clear Sheet</button>
+    </div>
+
+    <div class="preview-container" style="margin-top: 30px; {% if not preview %}display: none;{% endif %}">
+        <h2>Current Sheet Preview</h2>
+        <div class="preview-wrapper" style="position: relative; display: inline-block; width: 100%; border: 1px solid #ccc;">
+            <img id="previewImage" src="data:image/png;base64,{{ preview }}" alt="Sheet Preview" style="max-width: 100%;">
+            <div id="previewOverlay" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: grid;"></div>
+        </div>
+    </div>
+
+    <script>
+        let badgeData = {{ badge_data|safe }};
+        const COLS = {{ cols }};
+        const ROWS = {{ rows }};
+        let currentEditPosition = null;
+
+        function showMessage(text, type = 'success') {
+            const container = document.getElementById('message-container');
+            const color = type === 'success' ? '#3c763d' : '#a94442';
+            const bgColor = type === 'success' ? '#dff0d8' : '#f2dede';
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message';
+            msgDiv.style.color = color;
+            msgDiv.style.backgroundColor = bgColor;
+            msgDiv.textContent = text;
+            container.innerHTML = '';
+            container.appendChild(msgDiv);
+            setTimeout(() => { msgDiv.style.opacity = '0'; setTimeout(() => msgDiv.remove(), 500); }, 3000);
+        }
+
+        function updatePage(data) {
+            if (!data.success) {
+                showMessage(data.error || 'An unknown error occurred.', 'error');
+                return;
+            }
+            const previewContainer = document.querySelector('.preview-container');
+            if (data.preview) {
+                previewContainer.style.display = 'block';
+                document.getElementById('previewImage').src = 'data:image/png;base64,' + data.preview;
+            } else {
+                previewContainer.style.display = 'none';
+            }
+            if (data.badge_data) badgeData = data.badge_data;
+            if (data.position !== undefined) document.getElementById('progress-text').textContent = data.position;
+            
+            resetForm();
+            setupPreviewOverlay();
+        }
+        
+        function setupPreviewOverlay() {
+            const overlay = document.getElementById('previewOverlay');
+            if (!overlay) return;
+            overlay.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+            overlay.style.gridTemplateRows = `repeat(${ROWS}, 1fr)`;
+            overlay.innerHTML = '';
+            for (let i = 0; i < ROWS * COLS; i++) {
+                const row = Math.floor(i / COLS);
+                const cell = document.createElement('div');
+                cell.style.cursor = row < badgeData.length ? 'pointer' : 'default';
+                if(row < badgeData.length) cell.addEventListener('click', () => handleBadgeClick(row));
+                if (row === currentEditPosition) cell.classList.add('blue-stripes');
+                overlay.appendChild(cell);
+            }
+        }
+        
+        function handleBadgeClick(row) {
+            fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'get', position: row })})
+            .then(res => res.json()).then(data => {
+                if (data.success) {
+                    const badge = data.badge;
+                    document.getElementById('first_name').value = badge.first_name;
+                    document.getElementById('last_name').value = badge.last_name;
+                    document.getElementById('membership_type').value = badge.membership_type;
+                    document.getElementById('id').value = badge.id || '';
+                    document.getElementById('type').value = badge.type || '';
+                    document.getElementById('expiry').value = badge.expiry || '';
+                    document.getElementById('term').value = badge.term || '';
+                    currentEditPosition = row;
+                    document.getElementById('submitBtn').style.display = 'none';
+                    ['updateBtn', 'removeBtn', 'cancelBtn', 'currentBadge'].forEach(id => document.getElementById(id).style.display = 'inline-block');
+                    document.getElementById('badgePosition').textContent = `${row + 1}`;
+                    setupPreviewOverlay();
+                }
+            });
+        }
+
+        function resetForm() {
+            document.getElementById('badgeForm').reset();
+            currentEditPosition = null;
+            document.getElementById('submitBtn').style.display = 'inline-block';
+            ['updateBtn', 'removeBtn', 'cancelBtn', 'currentBadge'].forEach(id => document.getElementById(id).style.display = 'none');
+        }
+
+        function addBadge(event) {
+            event.preventDefault();
+            const formData = new FormData(document.getElementById('badgeForm'));
+            formData.set('action', 'add');
+            fetch('/sheet', { method: 'POST', body: new URLSearchParams(formData) })
+            .then(res => res.json()).then(data => {
+                if(data.success) {
+                    showMessage('Member added successfully!');
+                    document.getElementById('badgeForm').reset();
+                    document.getElementById('first_name').focus();
+                }
+                updatePage(data);
+            });
+        }
+        
+        function updateBadge() {
+            if (currentEditPosition === null) return;
+            const form = document.getElementById('badgeForm');
+            const payload = { action: 'update', position: currentEditPosition, first_name: form.first_name.value, last_name: form.last_name.value, membership_type: form.membership_type.value, id: form.id.value, type: form.type.value, expiry: form.expiry.value, term: form.term.value };
+            fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+            .then(res => res.json()).then(data => {
+                if(data.success) showMessage('Member updated successfully!');
+                updatePage(data);
+            });
+        }
+        
+        function deleteBadge() {
+            if (currentEditPosition === null || !confirm('Are you sure you want to delete this member?')) return;
+            fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', position: currentEditPosition })})
+            .then(res => res.json()).then(data => {
+                if(data.success) showMessage('Member deleted successfully.');
+                updatePage(data);
+            });
+        }
+        
+        document.getElementById('badgeForm').addEventListener('submit', addBadge);
+        document.getElementById('updateBtn').addEventListener('click', updateBadge);
+        document.getElementById('removeBtn').addEventListener('click', deleteBadge);
+        document.getElementById('cancelBtn').addEventListener('click', () => { resetForm(); setupPreviewOverlay(); });
+        
+        document.getElementById('saveColorsBtn').addEventListener('click', () => {
+            const colors = {};
+            document.querySelectorAll('#colorForm input[type="color"]').forEach(input => colors[input.name] = input.value);
+            fetch('/colors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(colors) })
+            .then(res => res.json()).then(data => {
+                 if(data.success) showMessage('Colors updated successfully!');
+                 updatePage(data);
+            });
+        });
+
+        document.getElementById('clearSheetBtn').addEventListener('click', () => {
+            if (confirm('Are you sure you want to clear the current sheet?')) {
+                fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'clear' })})
+                .then(res => res.json()).then(data => {
+                    if(data.success) showMessage('Sheet cleared.');
+                    updatePage(data);
+                });
+            }
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.querySelectorAll('.tab-content').forEach(tc => tc.style.display = 'none');
+                document.getElementById(btn.dataset.tab + '-tab').style.display = 'block';
+            });
+        });
+        
+        // --- Bulk Operations ---
+        document.getElementById('bulkPreviewBtn').addEventListener('click', () => {
+            const bulkText = document.getElementById('bulk_text').value;
+            if (!bulkText.trim()) return showMessage('Please enter member data', 'error');
+            fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bulk_preview', bulk_text: bulkText })})
+            .then(res => res.json()).then(data => {
+                if (data.success) {
+                    document.getElementById('bulk_preview_img').src = 'data:image/png;base64,' + data.preview;
+                    document.getElementById('bulk_count').textContent = data.count;
+                    const errorsDiv = document.getElementById('bulk_errors');
+                    errorsDiv.innerHTML = data.errors && data.errors.length > 0 ? '<strong>Warnings:</strong><ul>' + data.errors.map(e => `<li>${e}</li>`).join('') + '</ul>' : '';
+                    document.getElementById('bulk_preview_area').style.display = 'block';
+                    window.bulkBadgesToAdd = data.badges_to_add;
+                } else { showMessage(data.error || 'Unknown error during preview.', 'error'); }
+            });
+        });
+
+        document.getElementById('bulkConfirmBtn').addEventListener('click', () => {
+            if (!window.bulkBadgesToAdd || window.bulkBadgesToAdd.length === 0) return showMessage('No valid members to add.', 'error');
+            fetch('/sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'bulk_add', badges_to_add: window.bulkBadgesToAdd })})
+            .then(res => res.json()).then(data => {
+                if (data.success) {
+                    showMessage(data.message || `Successfully added ${window.bulkBadgesToAdd.length} member(s).`);
+                    document.getElementById('bulk_text').value = '';
+                    document.getElementById('bulk_preview_area').style.display = 'none';
+                }
+                updatePage(data);
+            });
+        });
+
+        document.getElementById('bulkClearBtn').addEventListener('click', () => { document.getElementById('bulk_text').value = ''; });
+        document.getElementById('bulkCancelBtn').addEventListener('click', () => { document.getElementById('bulk_preview_area').style.display = 'none'; });
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            setupPreviewOverlay();
+        });
+    </script>
+</body>
+</html>

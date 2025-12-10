@@ -1,0 +1,5 @@
+Pillow
+requests
+BeautifulSoup4
+dotenv
+flask
